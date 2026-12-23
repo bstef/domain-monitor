@@ -12,13 +12,13 @@ class MattermostChannel implements NotificationChannelInterface
 
     public function __construct()
     {
-        $this->client = new Client(['timeout' => 10]);
+        $this->client = new Client(WebhookUrl::CLIENT_OPTIONS);
         $this->logger = new Logger('mattermost_channel');
     }
 
     public function send(array $config, string $message, array $data = []): bool
     {
-        if (!isset($config['webhook_url'])) {
+        if (!is_string($config['webhook_url'] ?? null)) {
             return false;
         }
 
@@ -85,7 +85,8 @@ class MattermostChannel implements NotificationChannelInterface
                 ];
             }
 
-            $response = $this->client->post($config['webhook_url'], [
+            // Refuses an address on the local network, unless that is allowed
+            $response = $this->client->post($config['webhook_url'], WebhookUrl::options($config['webhook_url'], 'mattermost') + [
                 'json' => $payload
             ]);
 

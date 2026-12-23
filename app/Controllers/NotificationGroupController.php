@@ -14,6 +14,9 @@ class NotificationGroupController extends Controller
     private NotificationGroup $groupModel;
     private NotificationChannel $channelModel;
 
+    /** Why the last webhook address given to buildChannelConfig() was refused, for the error message */
+    private ?string $channelConfigError = null;
+
     public function __construct()
     {
         $this->groupModel = new NotificationGroup();
@@ -233,6 +236,7 @@ class NotificationGroupController extends Controller
 
         $groupsCreated = 0;
         $channelsCreated = 0;
+        $channelsSkipped = 0;
         $groupsSkipped = 0;
 
         if ($ext === 'json') {
@@ -270,7 +274,11 @@ class NotificationGroupController extends Controller
                         if (empty($channelType) || !in_array($channelType, $validChannelTypes)) continue;
 
                         // Channels with masked secrets are created as inactive
-                        $hasMasked = $this->configHasMaskedValues($config);
+                        $hasMasked = is_array($config) && $this->configHasMaskedValues($config);
+                        if (!$this->importedChannelAllowed($channelType, $config, $hasMasked)) {
+                            $channelsSkipped++;
+                            continue;
+                        }
 
                         $this->channelModel->create([
                             'notification_group_id' => $groupId,
@@ -326,6 +334,10 @@ class NotificationGroupController extends Controller
                     foreach ($gData['channels'] as $ch) {
                         $config = $ch['channel_config'] ?? [];
                         $hasMasked = $this->configHasMaskedValues($config);
+                        if (!$this->importedChannelAllowed($ch['channel_type'], $config, $hasMasked)) {
+                            $channelsSkipped++;
+                            continue;
+                        }
 
                         $this->channelModel->create([
                             'notification_group_id' => $groupId,
@@ -343,13 +355,33 @@ class NotificationGroupController extends Controller
         $logger->info('Notification groups import completed', [
             'groups_created' => $groupsCreated,
             'channels_created' => $channelsCreated,
+            'channels_skipped' => $channelsSkipped,
             'groups_skipped' => $groupsSkipped
         ]);
 
         $msg = "{$groupsCreated} group(s) imported ({$channelsCreated} channels)";
         if ($groupsSkipped > 0) $msg .= ", {$groupsSkipped} skipped (already exist)";
+        if ($channelsSkipped > 0) $msg .= ", {$channelsSkipped} channel(s) skipped (webhook URL not allowed)";
         $_SESSION['success'] = $msg;
         $this->redirect('/groups');
+    }
+
+    /**
+     * Whether an imported channel may be stored. The file is written by the user, so a webhook
+     * address in it gets the same check as one typed into the form. A masked address cannot be
+     * checked; that channel is stored inactive and is checked when it sends.
+     */
+    private function importedChannelAllowed(string $type, $config, bool $hasMasked): bool
+    {
+        if (!is_array($config)) {
+            return false;
+        }
+        if ($hasMasked || !in_array($type, \App\Services\Channels\WebhookUrl::TYPES, true)) {
+            return true;
+        }
+        $url = $config['webhook_url'] ?? null;
+
+        return is_string($url) && \App\Services\Channels\WebhookUrl::reason($url, $type) === null;
     }
 
     /**
@@ -679,6 +711,7 @@ class NotificationGroupController extends Controller
                     break;
                 case 'discord':
                 case 'slack':
+                case 'mattermost':
                 case 'webhook':
                     $missingField = 'webhook URL';
                     break;
@@ -687,7 +720,7 @@ class NotificationGroupController extends Controller
                     break;
             }
             
-            $_SESSION['error'] = "Invalid channel configuration: Missing {$missingField}";
+            $_SESSION['error'] = 'Invalid channel configuration: ' . ($this->channelConfigError ?? "Missing {$missingField}");
             $this->redirect("/groups/$groupId/edit");
             return;
         }
@@ -807,12 +840,14 @@ class NotificationGroupController extends Controller
         $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
         if (!$config) {
+            $invalid = 'Invalid channel configuration for testing'
+                . ($this->channelConfigError !== null ? ': ' . $this->channelConfigError : '');
             if ($isAjax) {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'message' => 'Invalid channel configuration for testing']);
+                echo json_encode(['success' => false, 'message' => $invalid]);
                 return;
             } else {
-                $_SESSION['error'] = 'Invalid channel configuration for testing';
+                $_SESSION['error'] = $invalid;
                 $groupId = $_POST['group_id'] ?? 0;
                 $this->redirect($groupId ? "/groups/$groupId/edit" : '/groups');
                 return;
@@ -898,8 +933,24 @@ class NotificationGroupController extends Controller
         ];
     }
 
+    /**
+     * Whether a webhook address may be saved or tested. When it may not, the reason is kept
+     * for the error message.
+     */
+    private function webhookUrlAllowed(string $url, string $type): bool
+    {
+        if ($url === '') {
+            return false;
+        }
+        $this->channelConfigError = \App\Services\Channels\WebhookUrl::reason($url, $type);
+
+        return $this->channelConfigError === null;
+    }
+
     private function buildChannelConfig(string $type, array $data): ?array
     {
+        $this->channelConfigError = null;
+
         switch ($type) {
             case 'email':
                 $email = trim($data['email'] ?? '');
@@ -925,33 +976,21 @@ class NotificationGroupController extends Controller
 
             case 'discord':
                 $webhookUrl = trim($data['discord_webhook_url'] ?? '');
-                if (empty($webhookUrl) || !filter_var($webhookUrl, FILTER_VALIDATE_URL)) {
-                    return null;
-                }
-                // Validate Discord webhook URL format
-                if (!str_contains($webhookUrl, 'discord.com/api/webhooks/')) {
+                if (!$this->webhookUrlAllowed($webhookUrl, 'discord')) {
                     return null;
                 }
                 return ['webhook_url' => $webhookUrl];
 
             case 'slack':
                 $webhookUrl = trim($data['slack_webhook_url'] ?? '');
-                if (empty($webhookUrl) || !filter_var($webhookUrl, FILTER_VALIDATE_URL)) {
-                    return null;
-                }
-                // Validate Slack webhook URL format
-                if (!str_contains($webhookUrl, 'hooks.slack.com/services/')) {
+                if (!$this->webhookUrlAllowed($webhookUrl, 'slack')) {
                     return null;
                 }
                 return ['webhook_url' => $webhookUrl];
 
             case 'mattermost':
                 $webhookUrl = trim($data['mattermost_webhook_url'] ?? '');
-                if (empty($webhookUrl) || !filter_var($webhookUrl, FILTER_VALIDATE_URL)) {
-                    return null;
-                }
-                // Validate Mattermost webhook URL format
-                if (!str_contains($webhookUrl, '/hooks/')) {
+                if (!$this->webhookUrlAllowed($webhookUrl, 'mattermost')) {
                     return null;
                 }
                 return ['webhook_url' => $webhookUrl];
@@ -991,11 +1030,7 @@ class NotificationGroupController extends Controller
 
             case 'webhook':
                 $webhookUrl = trim($data['webhook_url'] ?? '');
-                if (empty($webhookUrl) || !filter_var($webhookUrl, FILTER_VALIDATE_URL)) {
-                    return null;
-                }
-                // Optional: Allow any HTTPS URL; prefer HTTPS for security
-                if (!str_starts_with($webhookUrl, 'https://') && !str_starts_with($webhookUrl, 'http://')) {
+                if (!$this->webhookUrlAllowed($webhookUrl, 'webhook')) {
                     return null;
                 }
                 

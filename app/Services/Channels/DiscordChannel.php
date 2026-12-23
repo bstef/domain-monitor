@@ -12,20 +12,21 @@ class DiscordChannel implements NotificationChannelInterface
 
     public function __construct()
     {
-        $this->client = new Client(['timeout' => 10]);
+        $this->client = new Client(WebhookUrl::CLIENT_OPTIONS);
         $this->logger = new Logger('discord_channel');
     }
 
     public function send(array $config, string $message, array $data = []): bool
     {
-        if (!isset($config['webhook_url'])) {
+        if (!is_string($config['webhook_url'] ?? null)) {
             return false;
         }
 
         try {
             $embed = $this->createEmbed($message, $data);
 
-            $response = $this->client->post($config['webhook_url'], [
+            // Refuses an address that is not Discord's
+            $response = $this->client->post($config['webhook_url'], WebhookUrl::options($config['webhook_url'], 'discord') + [
                 'json' => [
                     'embeds' => [$embed]
                 ]

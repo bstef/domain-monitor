@@ -17,13 +17,13 @@ class WebhookChannel implements NotificationChannelInterface
 
     public function __construct()
     {
-        $this->httpClient = new Client(['timeout' => 10]);
+        $this->httpClient = new Client(WebhookUrl::CLIENT_OPTIONS);
         $this->logger = new Logger('webhook_channel');
     }
 
     public function send(array $config, string $message, array $data = []): bool
     {
-        $url = trim($config['webhook_url'] ?? '');
+        $url = is_string($config['webhook_url'] ?? null) ? trim($config['webhook_url']) : '';
         if (empty($url)) {
             return false;
         }
@@ -32,7 +32,8 @@ class WebhookChannel implements NotificationChannelInterface
         $payload = $this->buildPayload($format, $message, $data);
 
         try {
-            $response = $this->httpClient->post($url, [
+            // Refuses an address on the local network, unless that is allowed
+            $response = $this->httpClient->post($url, WebhookUrl::options($url) + [
                 'headers' => [
                     'Content-Type' => 'application/json; charset=UTF-8'
                 ],

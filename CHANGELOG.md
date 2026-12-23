@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrade Notes
+- **Webhooks on a Local Network** - Webhook and Mattermost channels that point to a private or local address stop sending; set `WEBHOOK_ALLOW_PRIVATE=true` in `.env` to keep them
+
+### Security
+- **Webhook Addresses** - Webhook and Mattermost channels no longer call private, loopback or link-local addresses, so a user cannot make the server reach internal services (SSRF)
+- **Discord and Slack** - The webhook URL is checked by its host; the expected text anywhere in the URL was enough before
+- **Redirects** - Webhook channels no longer follow redirects
+- **Group Import** - Webhook URLs in an imported file get the same check as the form
+
 ### Fixed
 - **Composer Install** - PHPMailer raised to 7.4+; Composer refused every 6.x version after the December 2026 security advisories, so `composer install` failed (#113)
 
