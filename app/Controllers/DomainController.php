@@ -2098,18 +2098,20 @@ class DomainController extends Controller
             return;
         }
 
+        // Get current user and isolation mode
+        $userId = \Core\Auth::id();
+        $settingModel = new \App\Models\Setting();
+        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
+
+        // In isolated mode another user's tag is answered like one that does not exist, so that
+        // neither its name nor whether the ID is taken can be read from the answer
         $tagModel = new \App\Models\Tag();
-        $tag = $tagModel->find($tagId);
+        $tag = $tagModel->findForUser($tagId, (int)$userId, $isolationMode === 'isolated');
         if (!$tag) {
             $_SESSION['error'] = 'Tag not found';
             $this->redirect('/domains');
             return;
         }
-
-        // Get current user and isolation mode
-        $userId = \Core\Auth::id();
-        $settingModel = new \App\Models\Setting();
-        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
 
         $removed = 0;
         foreach ($domainIds as $domainId) {
@@ -2151,18 +2153,20 @@ class DomainController extends Controller
             return;
         }
 
+        // Get current user and isolation mode
+        $userId = \Core\Auth::id();
+        $settingModel = new \App\Models\Setting();
+        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
+
+        // In isolated mode another user's tag is answered like one that does not exist, so that
+        // neither its name nor whether the ID is taken can be read from the answer
         $tagModel = new \App\Models\Tag();
-        $tag = $tagModel->find($tagId);
+        $tag = $tagModel->findForUser($tagId, (int)$userId, $isolationMode === 'isolated');
         if (!$tag) {
             $_SESSION['error'] = 'Tag not found';
             $this->redirect('/domains');
             return;
         }
-
-        // Get current user and isolation mode
-        $userId = \Core\Auth::id();
-        $settingModel = new \App\Models\Setting();
-        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
 
         $added = 0;
         foreach ($domainIds as $domainId) {

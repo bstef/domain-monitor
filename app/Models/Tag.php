@@ -22,6 +22,27 @@ class Tag extends Model
     }
 
     /**
+     * Find a tag by ID that the user may use. In isolated mode that is one of their own or a
+     * global one; anyone else's is not found. Use this, not find(), for a tag ID that comes
+     * from a request.
+     */
+    public function findForUser(int $id, int $userId, bool $isolated): ?array
+    {
+        $sql = "SELECT * FROM tags WHERE id = ?";
+        $params = [$id];
+
+        if ($isolated) {
+            $sql .= " AND (user_id = ? OR user_id IS NULL)";
+            $params[] = $userId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $result = $stmt->fetch();
+        return $result ?: null;
+    }
+
+    /**
      * Get all tags with usage count
      */
     public function getAllWithUsage(?int $userId = null): array

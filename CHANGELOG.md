@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Discord and Slack** - The webhook URL is checked by its host; the expected text anywhere in the URL was enough before
 - **Redirects** - Webhook channels no longer follow redirects
 - **Group Import** - Webhook URLs in an imported file get the same check as the form
+- **Tags in Isolated Mode** - Bulk add and remove no longer accept another user's tag; its name was shown in the result message
 
 ### Fixed
 - **Composer Install** - PHPMailer raised to 7.4+; Composer refused every 6.x version after the December 2026 security advisories, so `composer install` failed (#113)

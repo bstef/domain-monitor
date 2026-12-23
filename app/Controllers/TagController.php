@@ -459,20 +459,15 @@ class TagController extends Controller
             return;
         }
 
-        $tag = $this->tagModel->find($id);
-        if (!$tag) {
-            $_SESSION['error'] = 'Tag not found';
-            $this->redirect('/tags');
-            return;
-        }
-
         $userId = \Core\Auth::id();
         $settingModel = new \App\Models\Setting();
         $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
 
-        // Check if user can access this tag in isolation mode
-        if ($isolationMode === 'isolated' && !$this->tagModel->canUserAccessTag($id, $userId, true)) {
-            $_SESSION['error'] = 'You do not have permission to view this tag.';
+        // In isolated mode another user's tag is answered like one that does not exist: a
+        // different message would tell which tag IDs are taken
+        $tag = $this->tagModel->findForUser($id, (int)$userId, $isolationMode === 'isolated');
+        if (!$tag) {
+            $_SESSION['error'] = 'Tag not found';
             $this->redirect('/tags');
             return;
         }
@@ -578,17 +573,19 @@ class TagController extends Controller
             return;
         }
 
-        $tag = $this->tagModel->find($tagId);
+        // Get current user and isolation mode
+        $userId = \Core\Auth::id();
+        $settingModel = new \App\Models\Setting();
+        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
+
+        // In isolated mode another user's tag is answered like one that does not exist, so that
+        // neither its name nor whether the ID is taken can be read from the answer
+        $tag = $this->tagModel->findForUser($tagId, (int)$userId, $isolationMode === 'isolated');
         if (!$tag) {
             $_SESSION['error'] = 'Tag not found';
             $this->redirect('/domains');
             return;
         }
-
-        // Get current user and isolation mode
-        $userId = \Core\Auth::id();
-        $settingModel = new \App\Models\Setting();
-        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
 
         $added = 0;
         foreach ($domainIds as $domainId) {
@@ -629,17 +626,19 @@ class TagController extends Controller
             return;
         }
 
-        $tag = $this->tagModel->find($tagId);
+        // Get current user and isolation mode
+        $userId = \Core\Auth::id();
+        $settingModel = new \App\Models\Setting();
+        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
+
+        // In isolated mode another user's tag is answered like one that does not exist, so that
+        // neither its name nor whether the ID is taken can be read from the answer
+        $tag = $this->tagModel->findForUser($tagId, (int)$userId, $isolationMode === 'isolated');
         if (!$tag) {
             $_SESSION['error'] = 'Tag not found';
             $this->redirect('/domains');
             return;
         }
-
-        // Get current user and isolation mode
-        $userId = \Core\Auth::id();
-        $settingModel = new \App\Models\Setting();
-        $isolationMode = $settingModel->getValue('user_isolation_mode', 'shared');
 
         $removed = 0;
         foreach ($domainIds as $domainId) {
